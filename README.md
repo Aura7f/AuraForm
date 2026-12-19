@@ -9,9 +9,7 @@ Built with **React 18**, **TypeScript**, **Tailwind CSS**, and **Supabase (Postg
 ## 🌟 Key Features
 
 1. **Authentication & Role-Based Access Control (RBAC)**:
-   - Roles: `admin` (global control), `organizer` (owns forms & shared events), and `user` (respondent).
-   - Admin-only **Organizer Access** menu to manage organizers and review user requests.
-   - Regular users can request organizer access; only admins can approve or reject requests.
+   - Roles: `admin` (global control) and `user` (can create and manage their own forms).
    - Email/password and Google authentication powered by Supabase Auth.
 
 2. **Form & Event Builder**:
@@ -33,8 +31,8 @@ Built with **React 18**, **TypeScript**, **Tailwind CSS**, and **Supabase (Postg
    - Submission deadline date/time.
    - Event Mode: Set event date, venue / meeting link, and participant capacity.
 
-4. **Multi-Organizer Collaboration**:
-   - Invite fellow organizers by email.
+4. **Collaboration**:
+   - Invite fellow members by email.
    - Assign `editor` or `viewer` permissions.
    - Row Level Security (RLS) policies enforce authorized modifications.
 
@@ -113,21 +111,20 @@ AuraForm is connected to Supabase with airtight PostgreSQL Row Level Security (R
 
 ### Authentication and roles
 - **Sign-in:** A dedicated `/signin` page with Supabase email/password sign-in and account creation. Form links are preserved through sign-in.
-- **Single administrator:** Only the verified account `arujagadeesh801@gmail.com` receives the `admin` role.
-- **Organizers:** New accounts are regular `user` accounts. Users can request organizer access from the dashboard; only the admin can approve/reject requests or remove organizer access from the **Organizer Access** menu.
+- **Single administrator:** Only the verified account `auraform27@gmail.com` receives the `admin` role.
+- **Users:** Authenticated users can create and manage their own forms.
 - **Responders:** Authenticated users can submit responses to published public forms. They cannot create, edit, or manage forms.
 - Role checks are enforced by Supabase Row Level Security and a role-management database function, not only by the UI.
 
 ### Supabase setup
 1. In Supabase, open **Authentication > Providers > Email** and enable email/password sign-in and sign-ups. Configure email confirmation as desired.
-2. In Supabase **Authentication > URL Configuration**, add `http://localhost:5173` and your deployed app URL to the allowed redirect URLs for email confirmation.
-3. Open Supabase **SQL Editor** and run `supabase/migrations/002_secure_admin_and_rls.sql`, followed by `supabase/migrations/003_google_auth_and_member_roles.sql`, `supabase/migrations/004_fix_verified_admin_promotion.sql`, `supabase/migrations/005_organizer_member_management.sql`, `supabase/migrations/006_admin_only_member_role_management.sql`, `supabase/migrations/007_fix_ambiguous_role_lookup.sql`, `supabase/migrations/008_edit_response_answers.sql`, and `supabase/migrations/009_organizer_access_requests.sql`.
-   - Run migration 003 only once: it defaults existing non-admin accounts to regular users; the designated administrator can assign organizer roles afterward.
-   - If migration 005 was already applied, run migration 006 to ensure only admins can view the member access panel and change roles.
-   - If migrations 002–006 were already applied, run migration 007 to fix the ambiguous `user_id` database error when creating forms.
-   - Run migration 008 to enable authorized form managers to edit submitted question answers from the response sheet.
-   - Run migration 009 to enable organizer access requests and admin review. If the earlier migrations are already applied, run migration 009 only.
-4. In the project root (the same directory as `package.json`), copy `.env.example` to `.env`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to your Supabase project URL and anon/publishable key, then restart the Vite server. The `.env` file is git-ignored; never use a `service_role` key in the frontend.
+2. To enable Google sign-in, open **Authentication > Providers > Google**, enable the provider, and enter the OAuth client ID and secret from Google Cloud. Add the callback URL shown by Supabase to the OAuth client's authorized redirect URIs.
+3. In Supabase **Authentication > URL Configuration**, add `http://localhost:5173` and your deployed app URL to the allowed redirect URLs for email confirmation and OAuth.
+4. Open Supabase **SQL Editor** and run `supabase/migrations/002_secure_admin_and_rls.sql`, followed by `supabase/migrations/003_google_auth_and_member_roles.sql`, `supabase/migrations/004_fix_verified_admin_promotion.sql`, `supabase/migrations/008_edit_response_answers.sql`, and `supabase/migrations/011_remove_organizer_role.sql`.
+   - Run migration 003 only once to apply authentication and role updates.
+   - Run migration 008 to enable authorized form managers to edit submitted question answers.
+   - Run migration 011 to remove all organizer-role remnants from existing databases.
+5. In the project root (the same directory as `package.json`), copy `.env.example` to `.env`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to your Supabase project URL and anon/publishable key, then restart the Vite server. The `.env` file is git-ignored; never use a `service_role` key in the frontend.
 
 ---
 

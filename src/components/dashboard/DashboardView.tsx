@@ -2,10 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Home,
-  List,
   Star,
   Users,
   Search,
@@ -14,7 +10,6 @@ import {
   Eye,
   BarChart2,
   Copy,
-  Trash2,
   Clock,
   MapPin,
   Lock,
@@ -30,19 +25,10 @@ import { useToast } from '../../context/ToastContext';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { getErrorMessage } from '../../utils/errors';
 import { buildFormUrl } from '../../utils/links';
-import { MemberManagement } from './MemberManagement';
-import { OrganizerAccessRequest } from './OrganizerAccessRequest';
+import { formatDateTime12Hour } from '../../utils/dateTime';
 
 type FormFilter = 'all' | 'published' | 'draft' | 'closed' | 'events';
-export type AdminDashboardPage = 'home' | 'forms' | 'favorites' | 'organizers' | 'requests';
-
-const ADMIN_NAVIGATION = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'forms', label: 'Forms List', icon: List },
-  { id: 'favorites', label: 'Favorites', icon: Star },
-  { id: 'organizers', label: 'Organizers', icon: Users },
-  { id: 'requests', label: 'Requests', icon: Clock }
-] as const;
+export type AdminDashboardPage = 'home' | 'forms' | 'favorites' | 'drafts' | 'published';
 
 const FILTER_TABS: { id: FormFilter; label: string }[] = [
   { id: 'all', label: 'All Forms' },
@@ -85,11 +71,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [filterType, setFilterType] = useState<FormFilter>('all');
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
-  const [adminMenuExpanded, setAdminMenuExpanded] = useState(true);
   const [favoriteFormIds, setFavoriteFormIds] = useState<string[]>([]);
   const [adminFormSearch, setAdminFormSearch] = useState('');
+  const [adminFormStatusFilter, setAdminFormStatusFilter] = useState<'all' | 'draft' | 'published'>('all');
   const actionMenuRef = useRef<HTMLDivElement>(null);
-  const canManageForms = currentUser?.role === 'admin' || currentUser?.role === 'organizer';
+  const canManageForms = Boolean(currentUser);
   const visibleForms = useMemo(
     () => canManageForms ? forms : forms.filter(form => form.status === 'published'),
     [canManageForms, forms]
@@ -219,19 +205,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   };
 
-  const handleDelete = async (formId: string, title: string) => {
-    if (!window.confirm(`Are you sure you want to delete "${title}"? This cannot be undone.`)) {
-      return;
-    }
-    try {
-      await formService.deleteForm(formId);
-      showToast('Form deleted successfully.', 'success');
-      onRefreshForms();
-    } catch (error) {
-      showToast(getErrorMessage(error, 'Failed to delete form.'), 'error');
-    }
-  };
-
   const handleCopyShareLink = async (formId: string) => {
     const url = buildFormUrl(formId);
     try {
@@ -248,91 +221,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       : adminPage === 'favorites'
         ? sortedAdminForms.filter(form => favoriteFormIds.includes(form.id))
         : sortedAdminForms;
-    const isAccessPage = adminPage === 'organizers' || adminPage === 'requests';
-    const visibleAdminForms = adminPage === 'forms'
+    const visibleAdminForms = adminPage === 'forms' || adminPage === 'drafts' || adminPage === 'published'
       ? adminForms.filter(form => {
         const query = adminFormSearch.trim().toLowerCase();
-        return !query || form.title.toLowerCase().includes(query);
+        const matchesSearch = !query || form.title.toLowerCase().includes(query);
+        const matchesPageStatus =
+          adminPage === 'drafts' ? form.status === 'draft' :
+            adminPage === 'published' ? form.status === 'published' : true;
+        const matchesStatus =
+          adminFormStatusFilter === 'all' || form.status === adminFormStatusFilter;
+        return matchesSearch && matchesPageStatus && matchesStatus;
       })
       : adminForms;
     const pageTitle = {
       home: 'Home',
       forms: 'Forms List',
       favorites: 'Favorites',
-      organizers: 'Organizers',
-      requests: 'Organizer Requests'
+      drafts: 'Drafts',
+      published: 'Published'
     }[adminPage];
     const pageDescription = {
       home: 'Your 5 most recently created forms.',
       forms: 'All forms in your workspace.',
       favorites: 'Forms you have saved for quick access.',
-      organizers: 'Manage users with organizer access.',
-      requests: 'Review organizer access requests.'
+      drafts: 'Forms that are still being prepared.',
+      published: 'Forms currently available to respondents.'
     }[adminPage];
 
     return (
-      <div className={`min-h-full pb-24 lg:pb-0 ${
-        adminMenuExpanded ? 'lg:pl-60' : 'lg:pl-20'
-      }`}>
-        <aside className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white text-slate-700 shadow-lg transition-[width] duration-200 lg:inset-x-auto lg:bottom-12 lg:left-0 lg:top-16 lg:z-30 lg:flex lg:flex-col lg:rounded-none lg:rounded-r-2xl lg:border-l-0 lg:border-t-0 ${
-          adminMenuExpanded ? 'lg:w-60' : 'lg:w-20'
-        }`}>
-          <div className={`hidden h-[68px] items-center border-b border-slate-100 lg:flex ${
-            adminMenuExpanded ? 'justify-start px-4' : 'justify-center px-2'
-          }`}>
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-                <img src="/logo.png" alt="" className="h-full w-full object-contain" />
-              </span>
-              {adminMenuExpanded && <span className="truncate text-sm font-bold text-slate-800">AuraForm</span>}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAdminMenuExpanded(expanded => !expanded)}
-            aria-label={adminMenuExpanded ? 'Collapse navigation menu' : 'Expand navigation menu'}
-            aria-expanded={adminMenuExpanded}
-            className="absolute right-0 top-5 z-10 hidden h-8 w-8 translate-x-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-teal-300 hover:text-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 lg:flex"
-          >
-            {adminMenuExpanded ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          </button>
-
-          <nav
-            aria-label="Admin dashboard"
-            className="grid grid-cols-5 gap-1 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:flex lg:flex-1 lg:flex-col lg:p-3"
-          >
-            {ADMIN_NAVIGATION.map(item => {
-              const Icon = item.icon;
-              const isActive = adminPage === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onAdminPageChange(item.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  aria-label={item.label}
-                  title={item.label}
-                  className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[10px] font-medium transition lg:flex-row lg:py-3 lg:text-sm ${
-                    adminMenuExpanded ? 'lg:justify-start lg:gap-3 lg:px-3 lg:text-left' : 'lg:justify-center lg:px-2'
-                  } ${
-                    isActive
-                      ? 'bg-slate-100 text-slate-900'
-                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                  }`}
-                >
-                  <Icon className={`h-4 w-4 shrink-0 lg:h-5 lg:w-5 ${isActive ? 'text-teal-700' : 'text-slate-400'}`} />
-                  <span className={`max-w-full truncate lg:text-sm ${adminMenuExpanded ? 'lg:inline' : 'lg:hidden'}`}>
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
+      <div className="min-h-full">
         <main className="min-w-0 space-y-5">
-          {!isAccessPage && (
-            <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900">{pageTitle}</h1>
                 <p className="mt-1 text-sm text-slate-500">{pageDescription}</p>
@@ -378,7 +297,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </button>
               </div>
             </header>
-          )}
 
           {adminPage === 'home' && (
             <section aria-label="Dashboard overview">
@@ -459,10 +377,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
 
-          {adminPage === 'organizers' || adminPage === 'requests' ? (
-            <MemberManagement view={adminPage} forms={forms} onOpenResponses={onOpenResponses} />
-          ) : (
-            <section aria-label={adminPage === 'home' ? 'Recent forms' : adminPage === 'favorites' ? 'Favorite forms' : 'All forms'}>
+          <section aria-label={
+            adminPage === 'home'
+              ? 'Recent forms'
+              : adminPage === 'favorites'
+                ? 'Favorite forms'
+                : adminPage === 'drafts'
+                  ? 'Draft forms'
+                  : adminPage === 'published'
+                    ? 'Published forms'
+                    : 'All forms'
+          }>
               {visibleAdminForms.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center shadow-sm">
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
@@ -473,15 +398,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <h2 className="mt-4 text-base font-semibold text-slate-900">
                     {adminPage === 'favorites'
                       ? 'No favorite forms yet'
-                      : adminPage === 'forms' && adminForms.length > 0
-                        ? 'No forms match this search'
+                      : (adminPage === 'forms' || adminPage === 'drafts' || adminPage === 'published') && adminForms.length > 0
+                        ? 'No forms match these filters'
                         : 'No forms to display'}
                   </h2>
                   <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
                     {adminPage === 'favorites'
                       ? 'Save a form with its star button and it will be easy to find here.'
-                      : adminPage === 'forms' && adminForms.length > 0
-                        ? 'Try another form name or clear the search.'
+                      : (adminPage === 'forms' || adminPage === 'drafts' || adminPage === 'published') && adminForms.length > 0
+                        ? 'Try another status or form name, or clear the filters.'
                         : 'Create your first form to start collecting responses and registrations.'}
                   </p>
                   {adminPage === 'favorites' ? (
@@ -492,13 +417,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     >
                       Browse forms
                     </button>
-                  ) : adminPage === 'forms' && adminForms.length > 0 ? (
+                  ) : (adminPage === 'forms' || adminPage === 'drafts' || adminPage === 'published') && adminForms.length > 0 ? (
                     <button
                       type="button"
-                      onClick={() => setAdminFormSearch('')}
+                      onClick={() => {
+                        setAdminFormSearch('');
+                        setAdminFormStatusFilter('all');
+                      }}
                       className="mt-5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                     >
-                      Clear search
+                      Clear filters
                     </button>
                   ) : (
                     <button
@@ -552,8 +480,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   })}
                 </div>
               )}
-            </section>
-          )}
+          </section>
         </main>
       </div>
     );
@@ -584,7 +511,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
         )}
-        {currentUser?.role === 'user' && <OrganizerAccessRequest />}
       </div>
 
       {loadError && (
@@ -646,7 +572,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <p className="text-lg font-bold capitalize text-slate-900">{currentUser?.role || 'Guest'}</p>
           <span className="mt-1 block text-xs text-slate-400">
-            {currentUser?.role === 'organizer' ? 'Can create & manage own forms' : 'Public respondent view'}
+            {currentUser ? 'Can create & manage own forms' : 'Public respondent view'}
           </span>
         </div>
       </div>
@@ -674,7 +600,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filterType === tab.id
                   ? 'bg-teal-600 text-white shadow-sm'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800'
               }`}
             >
               {tab.label}
@@ -718,8 +644,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         collaborator.userId === currentUser?.id)
                   ))
             );
-            const canDeleteForm = form.createdBy === currentUser?.id;
-
             return (
               <div
                 key={form.id}
@@ -768,7 +692,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           onClick={() => setActiveMenuId(activeMenuId === form.id ? null : form.id)}
                           aria-label={`Open actions for ${form.title}`}
                           aria-expanded={activeMenuId === form.id}
-                          className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                          className="rounded-lg p-1 text-slate-400 transition hover:bg-teal-50 hover:text-teal-700"
                         >
                           <MoreVertical className="h-4 w-4" />
                         </button>
@@ -780,9 +704,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 handleDuplicate(form.id);
                                 setActiveMenuId(null);
                               }}
-                              className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                              className="group flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-slate-700 transition hover:bg-teal-50 hover:text-teal-800"
                             >
-                              <Copy className="w-3.5 h-3.5" />
+                              <Copy className="h-3.5 w-3.5 transition-colors group-hover:text-teal-700" />
                               <span>Duplicate Form</span>
                             </button>
                             <button
@@ -790,27 +714,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 handleCopyShareLink(form.id);
                                 setActiveMenuId(null);
                               }}
-                              className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                              className="group flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-slate-700 transition hover:bg-teal-50 hover:text-teal-800"
                             >
-                              <Share2 className="w-3.5 h-3.5" />
+                              <Share2 className="h-3.5 w-3.5 transition-colors group-hover:text-teal-700" />
                               <span>Copy Share Link</span>
                             </button>
-                            {canDeleteForm && (
-                              <>
-                                <div className="my-1 border-t border-slate-100" />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    handleDelete(form.id, form.title);
-                                    setActiveMenuId(null);
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-rose-600 hover:bg-rose-50"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  <span>Delete Form</span>
-                                </button>
-                              </>
-                            )}
                           </div>
                         )}
                       </div>
@@ -835,7 +743,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {form.settings.eventDate && (
                         <div className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                          <span>{formatCardDate(form.settings.eventDate)}</span>
+                          <span>{formatDateTime12Hour(form.settings.eventDate)}</span>
                         </div>
                       )}
                       {form.settings.eventVenue && (

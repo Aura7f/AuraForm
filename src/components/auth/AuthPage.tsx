@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, LockKeyhole, Mail, UserRound } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getErrorMessage } from '../../utils/errors';
 
 interface AuthPageProps {
   onBack: () => void;
+  initialEmail?: string;
 }
 
 const inputClass =
   'box-border h-12 w-full rounded-xl border border-sand-300 bg-white py-0 pl-10 pr-3 text-sm leading-5 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-50';
 
-export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
+export const AuthPage: React.FC<AuthPageProps> = ({ onBack, initialEmail = '' }) => {
   const {
     signInWithEmailPassword,
     signUpWithEmailPassword,
@@ -19,9 +20,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
     authError
   } = useAuth();
   const [isSignUp, setIsSignUp] = useState(false);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -29,6 +31,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
 
   const switchMode = (signUp: boolean) => {
     setIsSignUp(signUp);
+    setShowPassword(false);
     setError(null);
     setNotice(null);
   };
@@ -64,7 +67,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
     try {
       await signInWithGoogle();
     } catch (err) {
-      setError(getErrorMessage(err, 'Google sign-in failed. Please try again.'));
+      const message = getErrorMessage(err, 'Google sign-in failed. Please try again.');
+      setError(
+        /unsupported provider|provider is not enabled/i.test(message)
+          ? 'Google sign-in is not enabled for this Supabase project. Enable Google under Authentication > Providers, then try again.'
+          : message
+      );
     } finally {
       setGoogleLoading(false);
     }
@@ -101,7 +109,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
             </h1>
             <p className="mt-3 text-sm leading-6 text-slate-500">
               {isSignUp
-                ? 'Create an account to respond to forms. Organizer access is assigned by the administrator.'
+                ? 'Create an account to respond to forms and create your own forms.'
                 : 'Enter your email and password to access AuraForm.'}
             </p>
           </div>
@@ -238,15 +246,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
                   className="pointer-events-none absolute bottom-0 left-3.5 top-0 my-auto h-4 w-4 text-slate-400"
                 />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete={isSignUp ? 'new-password' : 'current-password'}
                   minLength={6}
                   required
                   value={password}
                   onChange={event => setPassword(event.target.value)}
                   placeholder={isSignUp ? 'At least 6 characters' : 'Enter your password'}
-                  className={inputClass}
+                  className={`${inputClass} pr-10`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(show => !show)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute bottom-0 right-3 top-0 my-auto flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                >
+                  {showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
+                </button>
               </span>
             </label>
 

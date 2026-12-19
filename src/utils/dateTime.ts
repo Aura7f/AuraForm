@@ -16,3 +16,13 @@ export const fromDateTimeLocalValue = (value: string): string | null => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
+
+export const formatDateTime12Hour = (value: string): string =>
+  new Date(value).toLocaleString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true
+  });

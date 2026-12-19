@@ -8,16 +8,16 @@ export const STARTER_PROFILES: UserProfile[] = [
     role: 'admin'
   },
   {
-    id: 'user-organizer-1',
-    email: 'alex.organizer@college.edu',
+    id: 'starter-user-1',
+    email: 'alex.member@college.edu',
     fullName: 'Alex Rivera (Tech Lead)',
-    role: 'organizer'
+    role: 'user'
   },
   {
-    id: 'user-organizer-2',
+    id: 'starter-user-2',
     email: 'priya.sharma@college.edu',
     fullName: 'Priya Sharma (Cultural Secretary)',
-    role: 'organizer'
+    role: 'user'
   }
 ];
 
@@ -26,7 +26,7 @@ export const STARTER_FORMS: Form[] = [
     id: 'form-event-hackathon-2026',
     title: 'TechNova 2026: Annual AI & Cloud Hackathon Registration',
     description: 'Welcome to the premier university hackathon of 2026. Join over 300 builders creating next-generation generative AI and cloud infrastructure solutions. Food and swags provided!',
-    createdBy: 'user-organizer-1',
+    createdBy: 'starter-user-1',
     creatorProfile: STARTER_PROFILES[1],
     status: 'published',
     settings: {
@@ -44,7 +44,7 @@ export const STARTER_FORMS: Form[] = [
       {
         id: 'collab-1',
         formId: 'form-event-hackathon-2026',
-        userId: 'user-organizer-2',
+        userId: 'starter-user-2',
         userEmail: 'priya.sharma@college.edu',
         role: 'editor'
       }
@@ -161,7 +161,7 @@ export const STARTER_FORMS: Form[] = [
     id: 'form-seminar-web3',
     title: 'Modern Web Architecture & Edge Computing Seminar',
     description: 'A 2-day technical seminar on serverless computing, edge CDNs, and database scaling hosted by the Department of Computer Science.',
-    createdBy: 'user-organizer-2',
+    createdBy: 'starter-user-2',
     creatorProfile: STARTER_PROFILES[2],
     status: 'published',
     settings: {

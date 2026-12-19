@@ -107,12 +107,13 @@ export const FormResponderView: React.FC<FormResponderViewProps> = ({
 
     const newErrors: Record<string, string> = {};
 
+    if (!isValidEmail(user.email)) {
+      newErrors.participant_email = 'Enter a valid email address.';
+    }
+
     if (form.settings.isEvent) {
       if (!participantName.trim()) {
         newErrors.participant_name = 'Full name is required for event registration.';
-      }
-      if (!isValidEmail(user.email)) {
-        newErrors.participant_email = 'Your account needs a valid email address for event confirmation.';
       }
     }
 
@@ -141,7 +142,7 @@ export const FormResponderView: React.FC<FormResponderViewProps> = ({
         answers,
         {
           name: participantName.trim(),
-          email: user.email
+          email: participantEmail.trim()
         },
         user
       );
@@ -227,7 +228,7 @@ export const FormResponderView: React.FC<FormResponderViewProps> = ({
             <p className="mt-0.5">
               {isExpired
                 ? 'The registration deadline has passed. This form is no longer accepting submissions.'
-                : 'The organizers have closed submissions for this form.'}
+                : 'The form owner has closed submissions for this form.'}
             </p>
           </div>
         </div>
@@ -341,7 +342,7 @@ export const FormResponderView: React.FC<FormResponderViewProps> = ({
           {form.settings.isEvent && (
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
               <h3 className="text-sm font-bold text-slate-900">Participant Details</h3>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4">
                 <div id="field-participant_name">
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Full Name <span className="text-rose-500">*</span>
@@ -358,29 +359,26 @@ export const FormResponderView: React.FC<FormResponderViewProps> = ({
                     <p className="mt-1 text-[11px] text-rose-500">{errors.participant_name}</p>
                   )}
                 </div>
-
-                <div id="field-participant_email">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Email Address <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    readOnly={Boolean(user)}
-                    value={user?.email || participantEmail}
-                    onChange={event => setParticipantEmail(event.target.value)}
-                    placeholder="your.email@college.edu"
-                    className={`w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-                      user ? 'bg-slate-50 text-slate-500' : ''
-                    }`}
-                  />
-                  {errors.participant_email && (
-                    <p className="mt-1 text-[11px] text-rose-500">{errors.participant_email}</p>
-                  )}
-                </div>
               </div>
             </div>
           )}
+
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div id="field-participant_email" className="space-y-3">
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Participant Email</label>
+              <input
+                type="email"
+                required
+                readOnly
+                value={participantEmail}
+                placeholder="Sign in to collect your email"
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs text-slate-500"
+              />
+              {errors.participant_email && (
+                <p className="text-[11px] text-rose-500">{errors.participant_email}</p>
+              )}
+            </div>
+          </div>
 
           {/* Questions Renderers */}
           {(form.questions || []).map((q, idx) => {

@@ -89,7 +89,7 @@ export const CollaboratorModal: React.FC<CollaboratorModalProps> = ({
               <h2 id="collaborators-title" className="text-base font-bold text-slate-900">
                 Manage Form Collaborators
               </h2>
-              <p className="text-xs text-slate-500">Allow other organizers to edit or view this form</p>
+              <p className="text-xs text-slate-500">Allow other members to edit or view this form</p>
             </div>
           </div>
           <button
@@ -105,7 +105,7 @@ export const CollaboratorModal: React.FC<CollaboratorModalProps> = ({
         <div className="space-y-5 p-4 sm:p-6">
           {/* Add form */}
           <form onSubmit={handleAdd} className="space-y-3">
-            <label className="block text-xs font-semibold text-slate-700">Invite Organizer by Email</label>
+            <label className="block text-xs font-semibold text-slate-700">Invite Member by Email</label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -114,7 +114,7 @@ export const CollaboratorModal: React.FC<CollaboratorModalProps> = ({
                   required
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  placeholder="organizer@college.edu"
+                  placeholder="member@college.edu"
                   className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
               </div>

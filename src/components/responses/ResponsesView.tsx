@@ -1,15 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  BarChart3,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   Eye,
+  CalendarDays,
+  FileText,
   Pencil,
+  PieChart,
   RefreshCw,
   Save,
   Search,
+  Sparkles,
+  Trash2,
   UserCheck,
   Users,
   X
@@ -20,6 +26,7 @@ import { exportResponsesToCsv, getResponseCsvData } from '../../utils/exportCsv'
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { getErrorMessage } from '../../utils/errors';
+import { FormAnalytics } from './FormAnalytics';
 
 interface ResponsesViewProps {
   formId: string;
@@ -40,7 +47,8 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
   const [responses, setResponses] = useState<FormResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'summary' | 'individual' | 'csv' | 'attendance'>('summary');
+  const [activeTab, setActiveTab] = useState<'summary' | 'analytics' | 'individual' | 'csv' | 'attendance'>('summary');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [individualIndex, setIndividualIndex] = useState(0);
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [attendanceFilter, setAttendanceFilter] = useState<'all' | RegistrationStatus>('all');
@@ -48,9 +56,18 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
   const [editingResponseId, setEditingResponseId] = useState<string | null>(null);
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
   const [savingResponseId, setSavingResponseId] = useState<string | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [isDeletingForm, setIsDeletingForm] = useState(false);
 
   useEffect(() => {
     void loadData();
+  }, [formId]);
+
+  useEffect(() => {
+    const unsubscribe = formService.subscribeToFormResponses(formId, () => {
+      void loadData(true);
+    });
+    return unsubscribe || undefined;
   }, [formId]);
 
   useEffect(() => {
@@ -70,8 +87,11 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
       ]);
       setForm(formData);
       setResponses(responseData);
+      setLoadError(null);
     } catch (error) {
-      showToast(getErrorMessage(error, 'Failed to load responses.'), 'error');
+      const message = getErrorMessage(error, 'Failed to load responses.');
+      setLoadError(message);
+      showToast(message, 'error');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -92,6 +112,20 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
     if (!form) return;
     exportResponsesToCsv(form, form.questions || [], responses);
     showToast('CSV exported.', 'success');
+  };
+
+  const handleDeleteForm = async () => {
+    if (!form || isDeletingForm) return;
+
+    setIsDeletingForm(true);
+    try {
+      await formService.deleteForm(form.id);
+      showToast('Form deleted successfully.', 'success');
+      onBack();
+    } catch (error) {
+      showToast(getErrorMessage(error, 'Failed to delete form.'), 'error');
+      setIsDeletingForm(false);
+    }
   };
 
   const startEditingResponse = (response: FormResponse) => {
@@ -188,21 +222,26 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
         !query || values.some(value => value.toLowerCase().includes(query))
       );
   }, [csvData, csvSearch]);
-  const canEditResponses = user?.role === 'admin' || (
-    user?.role === 'organizer' &&
-    (form?.createdBy === user.id ||
-      form?.collaborators?.some(collaborator => collaborator.userId === user.id && collaborator.role === 'editor'))
+  const canEditResponses = Boolean(
+    user &&
+      form &&
+      (user.role === 'admin' ||
+        form.createdBy === user.id ||
+        form.collaborators?.some(collaborator => collaborator.userId === user.id && collaborator.role === 'editor'))
   );
   const canEditForm = Boolean(
-    user?.role === 'admin' ||
-      (user?.role === 'organizer' &&
-        form &&
-        (form.createdBy === user.id ||
-          form.collaborators?.some(
-            collaborator =>
-              collaborator.role === 'editor' &&
-              (collaborator.userId === user.id || collaborator.userEmail === user.email)
-          )))
+    user &&
+      form &&
+      (user.role === 'admin' ||
+        form.createdBy === user.id ||
+        form.collaborators?.some(
+          collaborator =>
+            collaborator.role === 'editor' &&
+            (collaborator.userId === user.id || collaborator.userEmail === user.email)
+        ))
+  );
+  const canDeleteForm = Boolean(
+    user && form && (user.role === 'admin' || form.createdBy === user.id)
   );
 
   if (loading) {
@@ -224,6 +263,15 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
       </div>
     );
   }
+
+  const handlePdfExport = () => {
+    const printTitle = `Analytics - ${form.title}`;
+    document.title = printTitle;
+    window.print();
+    window.setTimeout(() => {
+      document.title = 'AuraForm';
+    }, 250);
+  };
 
   const currentIndividualResponse = responses[individualIndex];
 
@@ -271,6 +319,17 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
               <span>Edit Form</span>
             </button>
           )}
+          {canDeleteForm && (
+            <button
+              type="button"
+              onClick={() => setIsDeleteConfirmOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              title="Delete this form"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Delete Form</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onOpenForm(form.id)}
@@ -280,16 +339,66 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
             <span>Open Form</span>
           </button>
 
-          <button
-            onClick={handleExportCsv}
-            disabled={responses.length === 0}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-sm transition disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
-          </button>
         </div>
       </div>
+
+      {isDeleteConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4 py-6 backdrop-blur-sm"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget && !isDeletingForm) {
+              setIsDeleteConfirmOpen(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-form-title"
+            aria-describedby="delete-form-description"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
+                <Trash2 className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 id="delete-form-title" className="text-lg font-bold text-slate-900">
+                  Delete this form?
+                </h2>
+                <p id="delete-form-description" className="mt-1 text-sm leading-6 text-slate-600">
+                  &quot;{form.title}&quot; and its responses will be permanently deleted. This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsDeleteConfirmOpen(false)}
+                disabled={isDeletingForm}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteForm()}
+                disabled={isDeletingForm}
+                className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                {isDeletingForm ? 'Deleting...' : 'Delete Form'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+          {loadError}
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-nowrap overflow-x-auto border-b border-slate-200 bg-white rounded-xl p-1 shadow-sm">
@@ -298,7 +407,7 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
           className={`min-w-max flex-1 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-lg transition ${
             activeTab === 'summary'
               ? 'bg-teal-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
           }`}
         >
           Summary Analytics
@@ -309,10 +418,21 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
           className={`min-w-max flex-1 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-lg transition ${
             activeTab === 'individual'
               ? 'bg-teal-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
           }`}
         >
           Individual ({responses.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('analytics')}
+          className={`min-w-max flex-1 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-lg transition ${
+            activeTab === 'analytics'
+              ? 'bg-teal-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
+          }`}
+        >
+          Analytics
         </button>
 
         <button
@@ -320,7 +440,7 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
           className={`min-w-max flex-1 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-lg transition ${
             activeTab === 'csv'
               ? 'bg-teal-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
           }`}
         >
           CSV Preview
@@ -332,7 +452,7 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
             className={`min-w-max flex-1 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 ${
               activeTab === 'attendance'
                 ? 'bg-teal-600 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -341,8 +461,16 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
         )}
       </div>
 
+      {activeTab === 'analytics' && (
+        <FormAnalytics
+          form={form}
+          responses={responses}
+          onExportPdf={handlePdfExport}
+        />
+      )}
+
       {/* Empty State */}
-      {responses.length === 0 ? (
+      {activeTab !== 'analytics' && responses.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
           <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <h3 className="text-base font-bold text-slate-900">Waiting for responses</h3>
@@ -520,7 +648,7 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
                   <button
                     disabled={individualIndex === 0}
                     onClick={() => setIndividualIndex(prev => prev - 1)}
-                    className="p-1.5 text-slate-600 hover:text-slate-900 disabled:opacity-30 rounded hover:bg-slate-100 transition"
+                    className="rounded p-1.5 text-slate-600 transition hover:bg-teal-50 hover:text-teal-800 disabled:opacity-30"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -530,7 +658,7 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
                   <button
                     disabled={individualIndex === responses.length - 1}
                     onClick={() => setIndividualIndex(prev => prev + 1)}
-                    className="p-1.5 text-slate-600 hover:text-slate-900 disabled:opacity-30 rounded hover:bg-slate-100 transition"
+                    className="rounded p-1.5 text-slate-600 transition hover:bg-teal-50 hover:text-teal-800 disabled:opacity-30"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
@@ -600,16 +728,27 @@ export const ResponsesView: React.FC<ResponsesViewProps> = ({
                     Showing {filteredCsvRows.length} of {csvData.rows.length} responses. Edit question answers here; refresh to load the latest data.
                   </p>
                 </div>
-                <div className="relative w-full sm:max-w-xs">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <input
-                    type="search"
-                    value={csvSearch}
-                    onChange={event => setCsvSearch(event.target.value)}
-                    placeholder="Search responses..."
-                    aria-label="Search CSV preview"
-                    className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  />
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                  <div className="relative w-full sm:max-w-xs">
+                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                    <input
+                      type="search"
+                      value={csvSearch}
+                      onChange={event => setCsvSearch(event.target.value)}
+                      placeholder="Search responses..."
+                      aria-label="Search CSV preview"
+                      className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    disabled={responses.length === 0}
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Export CSV</span>
+                  </button>
                 </div>
               </div>
 

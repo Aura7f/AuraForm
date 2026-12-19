@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserProfile } from '../types';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { rememberAccount } from '../utils/savedAccounts';
 
-export const DESIGNATED_ADMIN_EMAIL = 'arujagadeesh801@gmail.com';
+export const DESIGNATED_ADMIN_EMAIL = 'auraform27@gmail.com';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -13,6 +14,9 @@ interface AuthContextType {
   signInWithEmailPassword: (email: string, password: string) => Promise<void>;
   signUpWithEmailPassword: (email: string, password: string, fullName: string) => Promise<boolean>;
   signInWithGoogle: () => Promise<void>;
+  updateProfile: (fullName: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
+  verifyAndUpdatePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -49,6 +53,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthError(null);
     setIsRealSession(true);
     setLoading(false);
+    try {
+      rememberAccount(liveUser.email);
+    } catch (error) {
+      console.warn('Could not save this account on the device:', error);
+    }
   }, []);
 
   const refreshUser = useCallback(async () => {
@@ -174,10 +183,70 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.href
+        redirectTo: window.location.href,
+        queryParams: {
+          prompt: 'select_account'
+        }
       }
     });
     if (error) throw error;
+  };
+
+  const updateProfile = async (fullName: string) => {
+    const cleanFullName = fullName.trim();
+    if (!cleanFullName) throw new Error('Full name cannot be empty.');
+    if (!isSupabaseLive || !supabase) {
+      throw new Error('Updating your profile requires a live Supabase session.');
+    }
+
+    const {
+      data: { session },
+      error: sessionError
+    } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!session?.user) throw new Error('Your session has expired. Sign in again.');
+
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .update({ full_name: cleanFullName, updated_at: new Date().toISOString() })
+      .eq('id', session.user.id);
+    if (profileError) throw profileError;
+
+    const { error: authError } = await supabase.auth.updateUser({
+      data: { full_name: cleanFullName }
+    });
+    if (authError) throw authError;
+
+    setUser(current => current ? { ...current, fullName: cleanFullName } : current);
+  };
+
+  const updatePassword = async (password: string) => {
+    if (!isSupabaseLive || !supabase) {
+      throw new Error('Changing your password requires a live Supabase session.');
+    }
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+  };
+
+  const verifyAndUpdatePassword = async (oldPassword: string, newPassword: string) => {
+    if (!isSupabaseLive || !supabase) {
+      throw new Error('Changing your password requires a live Supabase session.');
+    }
+    const {
+      data: { session },
+      error: sessionError
+    } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!session?.user?.email) throw new Error('Your session has expired. Sign in again.');
+
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: session.user.email,
+      password: oldPassword
+    });
+    if (verifyError) throw new Error('The old password is incorrect.');
+
+    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+    if (updateError) throw updateError;
   };
 
   const signOut = async () => {
@@ -201,6 +270,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signInWithEmailPassword,
         signUpWithEmailPassword,
         signInWithGoogle,
+        updateProfile,
+        updatePassword,
+        verifyAndUpdatePassword,
         signOut,
         refreshUser
       }}

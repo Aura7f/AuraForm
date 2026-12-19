@@ -6,8 +6,6 @@ import {
   FormResponse,
   FormSettings,
   FormStatus,
-  OrganizerAccessRequest,
-  OrganizerAccessRequestStatus,
   Question,
   QuestionType,
   RegistrationStatus,
@@ -16,6 +14,7 @@ import {
 import { STARTER_FORMS } from '../lib/starterForms';
 import { generateUUID, isValidUUID } from '../utils/uuid';
 import { getErrorMessage } from '../utils/errors';
+import { isValidEmail } from '../utils/validation';
 
 type SupabaseClient = NonNullable<typeof supabase>;
 
@@ -93,15 +92,6 @@ interface ResponseRow {
   submitted_at: string;
   answers?: AnswerRow[] | null;
   event_registrations?: RegistrationRow[] | null;
-}
-
-interface OrganizerAccessRequestRow {
-  id: string;
-  user_id: string;
-  status: OrganizerAccessRequestStatus;
-  created_at: string;
-  reviewed_at: string | null;
-  profiles?: { email: string; full_name: string | null } | { email: string; full_name: string | null }[] | null;
 }
 
 interface QuestionInsert {
@@ -303,6 +293,41 @@ const syncQuestions = async (
 };
 
 export const formService = {
+  async generateFormFromPrompt(prompt: string): Promise<Partial<Form>> {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    if (!prompt.trim()) throw new Error('Describe the form you want to create.');
+
+    const { data, error } = await supabase.functions.invoke('generate-form-from-prompt', {
+      body: { prompt: prompt.trim() }
+    });
+    if (error) throw toSupabaseError(error);
+    if (!data?.form) throw new Error('The AI service did not return a valid form.');
+    return data.form as Partial<Form>;
+  },
+
+  subscribeToFormResponses(formId: string, onChange: () => void): (() => void) | null {
+    const client = supabase;
+    if (!client || !isValidUUID(formId)) return null;
+
+    const channel = client
+      .channel(`form-response-analytics-${formId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'responses', filter: `form_id=eq.${formId}` },
+        () => onChange()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'answers' },
+        () => onChange()
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  },
+
   async listMembers(): Promise<UserProfile[]> {
     const client = requireClient();
     const { data, error } = await client
@@ -313,82 +338,9 @@ export const formService = {
     return (data || []).map(profile => toProfile(profile as ProfileRow));
   },
 
-  async setMemberRole(userId: string, role: 'organizer' | 'user'): Promise<void> {
-    const client = requireClient();
-    const { error } = await client.rpc('set_member_role', {
-      target_user_id: userId,
-      target_role: role
-    });
-    if (error) throw toSupabaseError(error);
-  },
-
-  async requestOrganizerAccess(): Promise<string> {
-    const client = requireClient();
-    const { data, error } = await client.rpc('request_organizer_access');
-    if (error) throw toSupabaseError(error);
-    if (!data) throw new Error('Organizer access request did not return an ID.');
-    return data;
-  },
-
-  async getOrganizerAccessRequests(): Promise<OrganizerAccessRequest[]> {
-    const client = requireClient();
-    const { data, error } = await client
-      .from('organizer_access_requests')
-      .select('id, user_id, status, created_at, reviewed_at, profiles!organizer_access_requests_user_id_fkey(email, full_name)')
-      .order('created_at', { ascending: false });
-    if (error) throw toSupabaseError(error);
-
-    return ((data || []) as OrganizerAccessRequestRow[]).map(request => {
-      const profile = Array.isArray(request.profiles) ? request.profiles[0] : request.profiles;
-      return {
-        id: request.id,
-        userId: request.user_id,
-        status: request.status,
-        createdAt: request.created_at,
-        reviewedAt: request.reviewed_at,
-        requesterName: profile?.full_name || profile?.email,
-        requesterEmail: profile?.email
-      };
-    });
-  },
-
-  async getMyOrganizerAccessRequest(userId: string): Promise<OrganizerAccessRequest | null> {
-    if (!isValidUUID(userId)) throw new Error('Invalid user id.');
-
-    const client = requireClient();
-    const { data, error } = await client
-      .from('organizer_access_requests')
-      .select('id, user_id, status, created_at, reviewed_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) throw toSupabaseError(error);
-    if (!data) return null;
-
-    return {
-      id: data.id,
-      userId: data.user_id,
-      status: data.status,
-      createdAt: data.created_at,
-      reviewedAt: data.reviewed_at
-    };
-  },
-
-  async reviewOrganizerAccessRequest(requestId: string, approve: boolean): Promise<void> {
-    if (!isValidUUID(requestId)) throw new Error('Invalid access request id.');
-
-    const client = requireClient();
-    const { error } = await client.rpc('review_organizer_access_request', {
-      target_request_id: requestId,
-      should_approve: approve
-    });
-    if (error) throw toSupabaseError(error);
-  },
-
   async getForms(currentUser?: UserProfile | null): Promise<Form[]> {
     const client = requireClient();
-    const canManage = currentUser?.role === 'admin' || currentUser?.role === 'organizer';
+    const canManage = Boolean(currentUser);
 
     const { data, error } = await withSupabaseTimeout(
       signal => {
@@ -584,6 +536,12 @@ export const formService = {
         };
       }
 
+      const participantEmail = participantInfo?.email?.trim().toLowerCase();
+      const loginEmail = user.email.trim().toLowerCase();
+      if (!participantEmail || participantEmail !== loginEmail || !isValidEmail(loginEmail)) {
+        return { success: false, error: 'Use the email address from your signed-in account.' };
+      }
+
       const form = await this.getFormById(formId);
       if (!form) return { success: false, error: 'Form not found.' };
       if (form.status !== 'published') {
@@ -604,7 +562,7 @@ export const formService = {
       const isDuplicate =
         !form.settings.allowMultipleResponses &&
         existing.some(
-          response => response.respondentEmail?.toLowerCase() === user.email.toLowerCase()
+          response => response.respondentEmail?.toLowerCase() === participantEmail
         );
       if (isDuplicate) {
         return { success: false, error: 'You have already submitted a response to this form.' };
@@ -614,16 +572,16 @@ export const formService = {
       const submittedAt = new Date().toISOString();
       const participantName = participantInfo?.name?.trim() || user.fullName;
 
-      const { error: responseError } = await client.from('responses').insert({
-        id: responseId,
-        form_id: formId,
-        respondent_id: user.id,
-        respondent_email: user.email,
-        submitted_at: submittedAt
-      });
-      if (responseError) throw toSupabaseError(responseError);
-
       try {
+        const { error: responseError } = await client.from('responses').insert({
+          id: responseId,
+          form_id: formId,
+          respondent_id: user.id,
+          respondent_email: loginEmail,
+          submitted_at: submittedAt
+        });
+        if (responseError) throw toSupabaseError(responseError);
+
         const questionIds = new Set((form.questions || []).map(question => question.id));
         const answerRows = Object.entries(answers)
           .filter(([questionId]) => questionIds.has(questionId))
@@ -645,7 +603,7 @@ export const formService = {
             form_id: formId,
             response_id: responseId,
             participant_name: participantName,
-            participant_email: user.email,
+            participant_email: participantEmail,
             status: 'registered'
           });
           if (registrationError) throw toSupabaseError(registrationError);

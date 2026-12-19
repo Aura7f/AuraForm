@@ -8,16 +8,16 @@ BEGIN
   END IF;
 
   IF NEW.role IS DISTINCT FROM OLD.role THEN
-    IF LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com') AND NEW.role <> 'admin' THEN
+    IF LOWER(NEW.email) = LOWER('auraform27@gmail.com') AND NEW.role <> 'admin' THEN
       RAISE EXCEPTION 'The designated administrator role cannot be changed.';
     END IF;
-    IF NEW.role = 'admin' AND LOWER(NEW.email) <> LOWER('arujagadeesh801@gmail.com') THEN
+    IF NEW.role = 'admin' AND LOWER(NEW.email) <> LOWER('auraform27@gmail.com') THEN
       RAISE EXCEPTION 'Only the designated account can be an administrator.';
     END IF;
 
     IF auth.uid() IS NULL THEN
       IF NOT (
-        LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com')
+        LOWER(NEW.email) = LOWER('auraform27@gmail.com')
         AND NEW.role = 'admin'
         AND EXISTS (
           SELECT 1

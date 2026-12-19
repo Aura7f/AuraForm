@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- FormFlow Migration 002: Secure Supabase RBAC & PostgreSQL RLS Hardening
--- Designated Admin Account: arujagadeesh801@gmail.com
+-- Designated Admin Account: auraform27@gmail.com
 -- ==============================================================================
 -- This script is completely IDEMPOTENT and NON-DESTRUCTIVE.
 -- It preserves all existing forms, questions, responses, and registrations.
@@ -13,7 +13,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_role') THEN
-    CREATE TYPE user_role AS ENUM ('admin', 'organizer', 'user');
+    CREATE TYPE user_role AS ENUM ('admin', 'user');
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'form_status') THEN
     CREATE TYPE form_status AS ENUM ('draft', 'published', 'closed');
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   email TEXT NOT NULL,
   full_name TEXT,
   avatar_url TEXT,
-  role user_role NOT NULL DEFAULT 'organizer',
+  role user_role NOT NULL DEFAULT 'user',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -170,18 +170,16 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 -- Automatically sync new auth users to public.profiles
 -- Enforces:
--- 1. Default role is strictly 'organizer'. Client raw_user_meta_data->>'role' is NEVER trusted.
--- 2. Designated admin (arujagadeesh801@gmail.com) is only granted 'admin' if email is already verified.
+-- 1. Default role is strictly 'user'. Client raw_user_meta_data->>'role' is NEVER trusted.
+-- 2. Designated admin (auraform27@gmail.com) is only granted 'admin' if email is already verified.
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 DECLARE
-  assigned_role public.user_role := 'organizer';
+  assigned_role public.user_role := 'user';
 BEGIN
   -- Check designated admin condition: email matches AND verified
-  IF LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com') AND NEW.email_confirmed_at IS NOT NULL THEN
+  IF LOWER(NEW.email) = LOWER('auraform27@gmail.com') AND NEW.email_confirmed_at IS NOT NULL THEN
     assigned_role := 'admin';
-  ELSE
-    assigned_role := 'organizer';
   END IF;
 
   INSERT INTO public.profiles (id, email, full_name, role)
@@ -197,7 +195,7 @@ BEGIN
     full_name = COALESCE(public.profiles.full_name, EXCLUDED.full_name),
     role = CASE
       -- Upgrade designated admin only if email is confirmed
-      WHEN LOWER(EXCLUDED.email) = LOWER('arujagadeesh801@gmail.com') AND NEW.email_confirmed_at IS NOT NULL THEN 'admin'::public.user_role
+      WHEN LOWER(EXCLUDED.email) = LOWER('auraform27@gmail.com') AND NEW.email_confirmed_at IS NOT NULL THEN 'admin'::public.user_role
       ELSE public.profiles.role
     END,
     updated_at = now();
@@ -211,12 +209,12 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
--- Trigger: When email becomes confirmed in auth.users, promote arujagadeesh801@gmail.com
+-- Trigger: When email becomes confirmed in auth.users, promote auraform27@gmail.com
 CREATE OR REPLACE FUNCTION public.handle_user_verification()
 RETURNS TRIGGER AS $$
 BEGIN
   -- When email transitions to verified
-  IF LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com') AND NEW.email_confirmed_at IS NOT NULL THEN
+  IF LOWER(NEW.email) = LOWER('auraform27@gmail.com') AND NEW.email_confirmed_at IS NOT NULL THEN
     UPDATE public.profiles
     SET role = 'admin', updated_at = now()
     WHERE id = NEW.id;
@@ -267,15 +265,15 @@ CREATE TRIGGER set_forms_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 -- Server-side helper function to manually promote/verify designated admin
-CREATE OR REPLACE FUNCTION public.promote_designated_admin(target_email TEXT DEFAULT 'arujagadeesh801@gmail.com')
+CREATE OR REPLACE FUNCTION public.promote_designated_admin(target_email TEXT DEFAULT 'auraform27@gmail.com')
 RETURNS JSONB AS $$
 DECLARE
   target_user RECORD;
 BEGIN
-  IF LOWER(target_email) <> LOWER('arujagadeesh801@gmail.com') THEN
+  IF LOWER(target_email) <> LOWER('auraform27@gmail.com') THEN
     RETURN jsonb_build_object(
       'success', false,
-      'message', 'Security restriction: Only arujagadeesh801@gmail.com can be promoted to Admin.'
+      'message', 'Security restriction: Only auraform27@gmail.com can be promoted to Admin.'
     );
   END IF;
 
@@ -303,7 +301,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'success', true,
-    'message', 'Successfully verified arujagadeesh801@gmail.com and granted Administrator role.'
+    'message', 'Successfully verified auraform27@gmail.com and granted Administrator role.'
   );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
@@ -348,15 +346,12 @@ CREATE POLICY "Published public forms are viewable by anyone"
   );
 
 DROP POLICY IF EXISTS "Organizers and Admins can create forms" ON public.forms;
-CREATE POLICY "Organizers and Admins can create forms"
+DROP POLICY IF EXISTS "Authenticated users can create forms" ON public.forms;
+CREATE POLICY "Authenticated users can create forms"
   ON public.forms FOR INSERT
   TO authenticated
   WITH CHECK (
-    auth.uid() = created_by AND (
-      public.is_admin(auth.uid()) OR EXISTS (
-        SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role IN ('admin', 'organizer')
-      )
-    )
+    auth.uid() = created_by
   );
 
 DROP POLICY IF EXISTS "Form owners, editors and Admins can update forms" ON public.forms;

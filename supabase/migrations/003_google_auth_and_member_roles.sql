@@ -7,7 +7,7 @@ DROP TRIGGER IF EXISTS protect_profiles_role_trigger ON public.profiles;
 
 UPDATE public.profiles AS profile
 SET role = CASE
-  WHEN LOWER(profile.email) = LOWER('arujagadeesh801@gmail.com')
+  WHEN LOWER(profile.email) = LOWER('auraform27@gmail.com')
     AND EXISTS (
       SELECT 1
       FROM auth.users AS auth_user
@@ -24,7 +24,7 @@ RETURNS TRIGGER AS $$
 DECLARE
   assigned_role public.user_role := 'user';
 BEGIN
-  IF LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com')
+  IF LOWER(NEW.email) = LOWER('auraform27@gmail.com')
     AND NEW.email_confirmed_at IS NOT NULL THEN
     assigned_role := 'admin';
   END IF;
@@ -42,10 +42,10 @@ BEGIN
       full_name = COALESCE(public.profiles.full_name, EXCLUDED.full_name),
       avatar_url = COALESCE(public.profiles.avatar_url, EXCLUDED.avatar_url),
       role = CASE
-        WHEN LOWER(EXCLUDED.email) = LOWER('arujagadeesh801@gmail.com')
+        WHEN LOWER(EXCLUDED.email) = LOWER('auraform27@gmail.com')
           AND NEW.email_confirmed_at IS NOT NULL
           THEN 'admin'::public.user_role
-        WHEN LOWER(EXCLUDED.email) = LOWER('arujagadeesh801@gmail.com')
+        WHEN LOWER(EXCLUDED.email) = LOWER('auraform27@gmail.com')
           THEN 'user'::public.user_role
         ELSE public.profiles.role
       END,
@@ -58,7 +58,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 CREATE OR REPLACE FUNCTION public.handle_user_verification()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com')
+  IF LOWER(NEW.email) = LOWER('auraform27@gmail.com')
     AND NEW.email_confirmed_at IS NOT NULL THEN
     UPDATE public.profiles
     SET role = 'admin', updated_at = now()
@@ -76,15 +76,15 @@ BEGIN
   END IF;
 
   IF NEW.role IS DISTINCT FROM OLD.role THEN
-    IF LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com') AND NEW.role <> 'admin' THEN
+    IF LOWER(NEW.email) = LOWER('auraform27@gmail.com') AND NEW.role <> 'admin' THEN
       RAISE EXCEPTION 'The designated administrator role cannot be changed.';
     END IF;
-    IF NEW.role = 'admin' AND LOWER(NEW.email) <> LOWER('arujagadeesh801@gmail.com') THEN
+    IF NEW.role = 'admin' AND LOWER(NEW.email) <> LOWER('auraform27@gmail.com') THEN
       RAISE EXCEPTION 'Only the designated account can be an administrator.';
     END IF;
     IF auth.uid() IS NULL THEN
       IF NOT (
-        LOWER(NEW.email) = LOWER('arujagadeesh801@gmail.com')
+        LOWER(NEW.email) = LOWER('auraform27@gmail.com')
         AND NEW.role = 'admin'
         AND EXISTS (
           SELECT 1
@@ -116,7 +116,7 @@ BEGIN
   IF auth.uid() IS NULL OR NOT public.is_admin(auth.uid()) THEN
     RAISE EXCEPTION 'Only the administrator can assign member roles.';
   END IF;
-  IF target_role NOT IN ('organizer', 'user') THEN
+  IF target_role NOT IN ('user') THEN
     RAISE EXCEPTION 'The administrator role is fixed and cannot be assigned.';
   END IF;
   IF target_user_id = auth.uid() THEN
@@ -126,7 +126,7 @@ BEGIN
   UPDATE public.profiles
   SET role = target_role, updated_at = now()
   WHERE id = target_user_id
-    AND LOWER(email) <> LOWER('arujagadeesh801@gmail.com');
+    AND LOWER(email) <> LOWER('auraform27@gmail.com');
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Member not found or role cannot be changed.';
@@ -146,13 +146,6 @@ BEGIN
   IF public.is_admin(p_user_id) THEN
     RETURN true;
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public.profiles AS profile
-    WHERE profile.id = p_user_id AND profile.role = 'organizer'
-  ) THEN
-    RETURN false;
-  END IF;
-
   RETURN EXISTS (
     SELECT 1 FROM public.forms AS form
     WHERE form.id = p_form_id AND form.created_by = p_user_id
@@ -166,14 +159,11 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP POLICY IF EXISTS "Organizers and Admins can create forms" ON public.forms;
-CREATE POLICY "Organizers and Admins can create forms"
+DROP POLICY IF EXISTS "Authenticated users can create forms" ON public.forms;
+CREATE POLICY "Authenticated users can create forms"
   ON public.forms FOR INSERT TO authenticated
   WITH CHECK (
     auth.uid() = created_by
-    AND EXISTS (
-      SELECT 1 FROM public.profiles
-      WHERE id = auth.uid() AND role IN ('admin', 'organizer')
-    )
   );
 
 DROP POLICY IF EXISTS "Anyone can submit response to published public forms" ON public.responses;

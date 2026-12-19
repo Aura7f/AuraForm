@@ -10,7 +10,8 @@ import {
   Save,
   Settings as SettingsIcon,
   Share2,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import { Form, Question, FormStatus, QuestionType, UserProfile } from '../../types';
 import { QuestionEditor } from './QuestionEditor';
@@ -45,6 +46,7 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
   const [isCollabOpen, setIsCollabOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [isSaveOptionsOpen, setIsSaveOptionsOpen] = useState(false);
   const canManageCollaborators = Boolean(
     currentUser && (currentUser.role === 'admin' || form.createdBy === currentUser.id)
   );
@@ -238,7 +240,7 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
               type="button"
               onClick={() => setIsCollabOpen(true)}
               className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-              title="Share with other organizers"
+              title="Share with other members"
             >
               <Users className="h-3.5 w-3.5 text-teal-600" />
               <span className="hidden sm:inline">Collaborate</span>
@@ -277,15 +279,6 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
             <span className="hidden sm:inline">Preview</span>
           </button>
 
-          {/* Save button */}
-          <button
-            onClick={() => handleSave()}
-            disabled={isSaving}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-sm transition disabled:opacity-50"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{isSaving ? 'Saving...' : 'Save'}</span>
-          </button>
         </div>
       </div>
 
@@ -296,7 +289,7 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
           className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${
             activeTab === 'questions'
               ? 'bg-teal-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
           }`}
         >
           Questions ({form.questions?.length || 0})
@@ -307,7 +300,7 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
           className={`flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 ${
             activeTab === 'settings'
               ? 'bg-teal-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
           }`}
         >
           <SettingsIcon className="w-3.5 h-3.5" />
@@ -551,6 +544,87 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      <div className="flex justify-end border-t border-slate-200 pt-4">
+        <button
+          type="button"
+          onClick={() => setIsSaveOptionsOpen(true)}
+          disabled={isSaving}
+          className="flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Save className="h-4 w-4" />
+          Save
+        </button>
+      </div>
+
+      {isSaveOptionsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4 py-6 backdrop-blur-sm"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget && !isSaving) setIsSaveOptionsOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="save-options-title"
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="save-options-title" className="text-lg font-bold text-slate-900">
+                  Save your form
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">Choose what to do with this form.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSaveOptionsOpen(false)}
+                disabled={isSaving}
+                aria-label="Close save options"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await handleSave({ status: 'published' })) setIsSaveOptionsOpen(false);
+                }}
+                disabled={isSaving}
+                className="w-full rounded-xl bg-teal-600 px-4 py-3 text-left text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Save and Publish
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await handleSave({ status: 'draft' })) setIsSaveOptionsOpen(false);
+                }}
+                disabled={isSaving}
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Save as Draft
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSaveOptionsOpen(false);
+                  setHasUnsavedChanges(false);
+                  onBack();
+                }}
+                disabled={isSaving}
+                className="w-full rounded-xl px-4 py-3 text-left text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Don&apos;t Save
+              </button>
+            </div>
           </div>
         </div>
       )}
